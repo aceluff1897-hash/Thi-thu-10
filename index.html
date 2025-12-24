@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý Đề TSA - TDMTSA01 Full</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+    <style>
+        :root { --primary: #b10000; --bg: #f5f7f9; --selected: #007bff; --selected-light: #e7f3ff; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); height: 100vh; overflow: hidden; }
+        
+        #home-page { display: flex; flex-direction: column; align-items: center; padding: 40px; height: 100%; overflow-y: auto; box-sizing: border-box; }
+        .hero { text-align: center; margin-bottom: 30px; }
+        .exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; width: 100%; max-width: 1100px; }
+        .exam-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-left: 5px solid var(--primary); }
+        
+        #exam-page { display: none; flex-direction: column; height: 100vh; }
+        header { background: var(--primary); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .main-layout { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 280px; background: white; border-right: 1px solid #ddd; padding: 15px; overflow-y: auto; }
+        .question-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .q-item { aspect-ratio: 1/1; border: 1px solid #ddd; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 4px; }
+        .q-item.answered { background: #444 !important; color: white; }
+        .q-item.active { border: 2px solid #ff9800 !important; font-weight: bold; }
+        
+        .content-area { flex: 1; padding: 25px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .question-card { background: white; width: 100%; max-width: 800px; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); min-height: 450px; }
+        
+        .option-box { border: 1px solid #dee2e6; padding: 12px 15px; margin-bottom: 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; transition: 0.2s; min-height: 48px; }
+        .option-box.selected { background-color: var(--selected-light) !important; border-color: var(--selected) !important; color: var(--selected) !important; font-weight: bold; }
+        .indicator { min-width: 18px; height: 18px; border: 2px solid #ccc; margin-right: 12px; flex-shrink: 0; border-radius: 50%; }
+        .selected .indicator { background-color: var(--selected); border-color: var(--selected); box-shadow: inset 0 0 0 3px white; }
+
+        .ds-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .ds-cell-opt { width: 80px; text-align: center; cursor: pointer; padding: 10px; border-radius: 8px; }
+        .ds-cell-opt.active { color: var(--selected); font-weight: bold; background: var(--selected-light); }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000; display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+        .modal-content { background: white; padding: 25px; border-radius: 12px; width: 90%; max-width: 800px; }
+        textarea { width: 100%; height: 400px; margin: 10px 0; font-family: monospace; font-size: 12px; }
+
+        .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-save { background: var(--primary); color: white; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="home-page">
+    <div class="hero">
+        <h1>LUYỆN THI TSA - TƯ DUY MỞ</h1>
+        <p>Hệ thống tự động chấm điểm và quản lý ngân hàng câu hỏi</p>
+    </div>
+    <div class="exam-grid" id="exam-list"></div>
+    <button class="btn" style="margin-top: 30px; background: #333; color: white;" onclick="addNewExam()">+ THÊM ĐỀ MỚI</button>
+</div>
+
+<div id="edit-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h3 id="edit-title">Cấu hình JSON</h3>
+        <textarea id="json-editor"></textarea>
+        <button class="btn btn-save" onclick="saveExam()">LƯU VÀO TRÌNH DUYỆT</button>
+        <button class="btn" style="width:100%; margin-top:10px; background:#ccc" onclick="closeEdit()">Đóng</button>
+    </div>
+</div>
+
+<div id="exam-page">
+    <header>
+        <div id="current-exam-name">ĐỀ THI</div>
+        <div id="timer" style="background:white; color:black; padding:5px 15px; border-radius:4px; font-weight:bold;">60:00</div>
+    </header>
+    <div class="main-layout">
+        <div class="sidebar"><div class="question-grid" id="question-grid"></div></div>
+        <div class="content-area"><div class="question-card" id="question-card"></div></div>
+    </div>
+    <footer style="background:white; padding:15px; border-top:1px solid #ddd; display:flex; justify-content:space-between;">
+        <button class="btn" style="background:#6c757d; color:white" onclick="changeQ(-1)">Trước</button>
+        <button class="btn btn-save" style="width:auto" onclick="confirmSubmit()">NỘP BÀI</button>
+        <button class="btn" style="background:#6c757d; color:white" onclick="changeQ(1)">Sau</button>
+    </footer>
+</div>
+
+<div id="result-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width:300px">
+        <h2>KẾT QUẢ</h2>
+        <h1 id="score-display" style="color:var(--selected); font-size: 50px;">0/40</h1>
+        <button class="btn btn-save" onclick="location.reload()">Quay về</button>
+    </div>
+</div>
+
+<script>
+    // Dữ liệu mẫu (Gồm các câu đầu của đề 1)
+    const rawData = {
+        "TDMTSA01": [
+            { "type": "fill", "q": "Cho hình lăng trụ đều $ABCD.A'B'C'D'$ có cạnh đáy bằng $4$ và chiều cao bằng $6$. Số đo (làm tròn đến hàng đơn vị) của góc giữa đường thẳng $BD'$ và $(ABCD)$ bằng.", "c": "47" },
+            { "type": "single", "q": "Hỏi hàm số nào dưới đây là hàm số chẵn?", "a": ["$y=\\cos x$", "$y=\\tan x$", "$y=\\cot x$", "$y=\\sin x$"], "c": "$y=\\cos x$" },
+            { "type": "fill", "q": "Cho bốn hàm số $y=x^{3}-3x^{2}+1$, $y=\\frac{3x+1}{x-2},$ $y=x^{2}-2x$, $y=\\frac{x^{2}-4x}{x+2}$. Số các hàm số có hai điểm cực trị là:", "c": "2" },
+            { "type": "ds", "q": "Cho hình hộp chữ nhật có $AB=6, AC=8, AA'=6$. Xét các mệnh đề:", "sub": ["Thể tích hình hộp bằng 288.", "Khoảng cách giữa AB và B'C' bằng 6."], "c": ["Đ", "Đ"] }
+            // Bạn có thể nhấn Sửa JSON để dán tiếp các câu khác
+        ]
+    };
+
+    let exams = JSON.parse(localStorage.getItem('tsa_storage')) || rawData;
+    let currentQuiz = []; let userAnswers = []; let currentIdx = 0; let timeLeft = 3600; let editingId = '';
+
+    function renderHome() {
+        const list = document.getElementById('exam-list');
+        list.innerHTML = '';
+        Object.keys(exams).forEach(id => {
+            const card = document.createElement('div');
+            card.className = 'exam-card';
+            card.innerHTML = `<h3>${id}</h3><p>${exams[id].length} câu hỏi</p>
+                <button class="btn" style="background:#28a745; color:white" onclick="startExam('${id}')">Làm bài</button>
+                <button class="btn" style="background:#6c757d; color:white" onclick="openEdit('${id}')">Sửa JSON</button>
+                <button class="btn" style="background:red; color:white" onclick="deleteExam('${id}')">Xóa</button>`;
+            list.appendChild(card);
+        });
+    }
+
+    function addNewExam() {
+        const newId = "DE_" + Date.now().toString().slice(-4);
+        exams[newId] = [{ "type": "single", "q": "Câu hỏi mới", "a": ["Đáp án A", "Đáp án B"], "c": "Đáp án A" }];
+        localStorage.setItem('tsa_storage', JSON.stringify(exams));
+        renderHome();
+        openEdit(newId);
+    }
+
+    function openEdit(id) {
+        editingId = id;
+        document.getElementById('edit-title').innerText = "Cấu hình: " + id;
+        document.getElementById('json-editor').value = JSON.stringify(exams[id], null, 2);
+        document.getElementById('edit-modal').style.display = 'flex';
+    }
+
+    function saveExam() {
+        try {
+            exams[editingId] = JSON.parse(document.getElementById('json-editor').value);
+            localStorage.setItem('tsa_storage', JSON.stringify(exams));
+            document.getElementById('edit-modal').style.display = 'none';
+            renderHome();
+        } catch(e) { alert("Lỗi định dạng JSON!"); }
+    }
+
+    function deleteExam(id) { if(confirm("Xóa đề này?")) { delete exams[id]; localStorage.setItem('tsa_storage', JSON.stringify(exams)); renderHome(); } }
+    function closeEdit() { document.getElementById('edit-modal').style.display = 'none'; }
+
+    function startExam(id) {
+        currentQuiz = exams[id]; userAnswers = new Array(currentQuiz.length).fill(null);
+        document.getElementById('home-page').style.display = 'none';
+        document.getElementById('exam-page').style.display = 'flex';
+        document.getElementById('current-exam-name').innerText = id;
+        showQ(0); renderGrid();
+        setInterval(() => { if(timeLeft>0) { timeLeft--; let m=Math.floor(timeLeft/60), s=timeLeft%60; document.getElementById('timer').innerText=`${m}:${s<10?'0':''}${s}`; } }, 1000);
+    }
+
+    function renderGrid() {
+        const grid = document.getElementById('question-grid'); grid.innerHTML = '';
+        currentQuiz.forEach((_, i) => {
+            const div = document.createElement('div');
+            let done = userAnswers[i] !== null;
+            if(currentQuiz[i].type === 'ds' && userAnswers[i]) done = userAnswers[i].every(v => v !== null);
+            div.className = `q-item ${done ? 'answered' : ''} ${i === currentIdx ? 'active' : ''}`;
+            div.innerText = i + 1;
+            div.onclick = () => showQ(i);
+            grid.appendChild(div);
+        });
+    }
+
+    function showQ(idx) {
+        currentIdx = idx; const data = currentQuiz[idx]; const card = document.getElementById('question-card');
+        let html = `<div style="font-size:18px; margin-bottom:20px;"><b>Câu ${idx+1}:</b> ${data.q}</div>`;
+        if(data.type === 'single') {
+            html += data.a.map(opt => `<div class="option-box ${userAnswers[idx]===opt?'selected':''}" onclick="userAnswers[${idx}]='${opt.replace(/'/g,"\\'")}';showQ(${idx})"><span class="indicator"></span>${opt}</div>`).join('');
+        } else if(data.type === 'ds') {
+            if(!userAnswers[idx]) userAnswers[idx] = new Array(data.sub.length).fill(null);
+            html += `<table class="ds-table">` + data.sub.map((s, si) => `<tr><td>${s}</td>
+                <td class="ds-cell-opt ${userAnswers[idx][si]==='Đ'?'active':''}" onclick="userAnswers[${idx}][${si}]='Đ';showQ(${idx})">Đúng</td>
+                <td class="ds-cell-opt ${userAnswers[idx][si]==='S'?'active':''}" onclick="userAnswers[${idx}][${si}]='S';showQ(${idx})">Sai</td></tr>`).join('') + `</table>`;
+        } else {
+            html += `<input type="text" class="option-box" oninput="userAnswers[${idx}]=this.value;renderGrid()" value="${userAnswers[idx]||''}">`;
+        }
+        card.innerHTML = html;
+        renderMathInElement(card, { delimiters: [{left: "$", right: "$", display: false}, {left: "$$", right: "$$", display: true}] });
+        renderGrid();
+    }
+
+    function changeQ(s) { let n = currentIdx + s; if(n>=0 && n<currentQuiz.length) showQ(n); }
+
+    function confirmSubmit() {
+        let s = 0; currentQuiz.forEach((q, i) => {
+            if(q.type === 'ds') { if(JSON.stringify(userAnswers[i]) === JSON.stringify(q.c)) s++; }
+            else { if(userAnswers[i] == q.c) s++; }
+        });
+        document.getElementById('score-display').innerText = ((s/currentQuiz.length)*40).toFixed(1) + "/40";
+        document.getElementById('result-modal').style.display = 'flex';
+    }
+
+    window.onload = renderHome;
+</script>
+</body>
+</html>
